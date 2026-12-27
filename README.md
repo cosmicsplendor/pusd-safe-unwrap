@@ -1,19 +1,19 @@
-# pusd-safe-unwrap
+# pusd-deposit-wallet-exit
 
-A Foundry project for moving the whole pUSD balance of a 1-of-1 Safe on Polygon to a chosen address as USDC.e.
+A Foundry script that exits a Polymarket Deposit Wallet without the relayer and delivers it as USDC.e.
 
-## What it will do
+## What it does
 
-1. `approve`: let Polymarket's CollateralOfframp spend the Safe's pUSD.
-2. `unwrap`: let the offramp take the pUSD and send USDC.e to `DEST`.
+1. First run: calls `pause()` on the wallet, which starts the wallet factory's timelock.
+2. Second run, after the delay: calls `withdrawERC20` to move pUSD to the owner, calls `unpause()`, approves the offramp, and unwraps pUSD to `DEST` as USDC.e.
 
-Both transactions will go through `execTransaction` using the Safe owner. The script will run in dry-run mode unless broadcast mode is explicitly enabled.
+All transactions are sent by the wallet owner. The script includes pUSD already held by the owner, so it can resume a partially completed exit.
 
 ## Requirements
 
 - [Foundry](https://book.getfoundry.sh/)
-- A Safe with threshold 1 that holds pUSD
-- The owner's key and POL for gas
+- A Polymarket Deposit Wallet and its owner key
+- POL for gas
 - A Polygon RPC URL
 
 ## Setup
@@ -23,86 +23,90 @@ git clone --recurse-submodules https://github.com/cosmicsplendor/pusd-safe-unwra
 cd pusd-safe-unwrap
 ```
 
-Before running the script, copy the example environment file once it is provided:
+Create `.env` with the wallet, owner, destination, and RPC values:
 
 ```shell
-cp .env.example .env
+# Copy from .env.example if a template is provided
+# WALLET=0x0000000000000000000000000000000000000000
+# OWNER=0x0000000000000000000000000000000000000000
+# DEST=0x0000000000000000000000000000000000000000
+# RPC=https://your-polygon-rpc.example
 ```
 
-Fill in the Safe, destination, RPC, and sender addresses. Do not put a private key in `.env`.
-
-You can import the owner key into Foundry's encrypted keystore:
+Do not put a private key or seed phrase in `.env`. Import the owner key into Foundry's encrypted keystore:
 
 ```shell
 cast wallet import owner --interactive
 ```
 
-### Finding the Safe that holds the pUSD
+### Verify the Deposit Wallet
 
-The address Polymarket shows may not be the contract that currently holds the pUSD. Set the candidate contract in `.env` as `SAFE` after identifying the funded address:
-
-```shell
-# The Safe contract that currently holds the pUSD
-# (it may differ from the address Polymarket shows)
-SAFE=0x0000000000000000000000000000000000000000
-```
-
-Test each candidate address by checking the pUSD `balanceOf`:
+Set `WALLET`, `OWNER`, `DEST`, and `RPC` in `.env`, then source it:
 
 ```shell
 source .env
+```
 
+Check that the wallet owner is the EOA that will submit the transactions:
+
+```shell
+cast call "$WALLET" "owner()(address)" --rpc-url "$RPC"
+```
+
+The returned address must equal `$OWNER`.
+
+Check the wallet's pause status:
+
+```shell
+cast call "$WALLET" "paused()(uint256)" --rpc-url "$RPC"
+```
+
+`0` means the wallet is not paused. A nonzero value is the Unix timestamp when it was paused.
+
+Check the pUSD balance in the wallet:
+
+```shell
 cast call 0xC011a7E12a19f7B1f670d46F03B03f3342E82DFB \
-  "balanceOf(address)(uint256)" <ADDRESS> --rpc-url "$RPC"
+  "balanceOf(address)(uint256)" "$WALLET" --rpc-url "$RPC"
 ```
 
-For the address with a nonzero balance, verify that it is a 1-of-1 Safe owned by you:
+The script also includes pUSD already held directly by `$OWNER`.
+
+### Check POL for gas
+
+The owner EOA must have enough native POL to pay Polygon gas:
 
 ```shell
-cast call <ADDRESS> "getOwners()(address[])" --rpc-url "$RPC"
-cast call <ADDRESS> "getThreshold()(uint256)" --rpc-url "$RPC"
-```
-
-- If your EOA is listed and the threshold is `1`, set `SAFE` to that address and continue.
-- If those calls revert, the funded address is not a Safe. It could be another kind of Polymarket wallet, such as a proxy or deposit wallet, and this script will not work on it.
-- If your own EOA holds the pUSD, no Safe script is needed; use `approve` and `unwrap` directly.
-
-### Checking POL for gas
-
-The address that initiates and signs the transactions must hold enough native POL on Polygon to pay gas. If the Safe is owned by your EOA, check that EOA:
-
-```shell
-source .env
-
 cast balance "$OWNER" --rpc-url "$RPC"
-```
-
-If `OWNER` is not already set in `.env`, replace `"$OWNER"` with the EOA address that will submit the transactions. The address shown may be `0.0`; verify the balance is enough for both `execTransaction` calls and leave a small buffer.
-
-```shell
-source .env
-
 cast gas-price --rpc-url "$RPC"
 ```
 
-The above checks current polygon gas price
+The balance is returned in wei, with 18 decimals. Keep a gas buffer for both runs and possible retries.
 
 ## Usage
+
+Preview the behavior against a Polygon fork:
 
 ```shell
 source .env
 
-# Forked simulation: reads live Polygon state and simulates both Safe calls
-# without broadcasting transactions
 forge script script/WithdrawPUSD.sol:WithdrawPUSD \
   --fork-url "$RPC" --sender "$OWNER" -vvv
+```
 
-# Broadcast
-forge script script/WithdrawPUSD.sol:WithdrawPUSD --rpc-url "$RPC" --sender "$OWNER" \
+The fork simulation sends no transactions. For a real exit, run the script once to pause the wallet:
+
+```shell
+source .env
+
+forge script script/WithdrawPUSD.sol:WithdrawPUSD \
+  --rpc-url "$RPC" --sender "$OWNER" \
   --account owner --broadcast --slow
 ```
 
-The forked simulation requires no private key or broadcast. It proves only that the script succeeds against the current fork state; it does not prove an address, contract, or allowance outside this repository is safe.
+Wait for the wallet factory's timelock, then run the same broadcast command again. The second run withdraws pUSD to the owner, unpauses the wallet, approves the offramp, and unwraps pUSD to `DEST`.
+
+Do not run `pause()` again before the delay: it would restart the timelock.
 
 ## Contracts (Polygon, chain ID 137)
 
@@ -116,8 +120,9 @@ Verify every address against [Polymarket's documentation](https://docs.polymarke
 
 ## Warnings
 
-- Verify `DEST` yourself. The transfer cannot be undone.
+- Verify `DEST` yourself. The USDC.e transfer cannot be undone.
 - Never put a private key or seed phrase in `.env`.
 - `broadcast/` records addresses and transactions. Do not commit it.
-- If the unwrap transaction fails after approval succeeds, the approval remains in place. Re-running the script may need to account for the existing allowance.
-- This project is unaudited and unofficial, and is not affiliated with Polymarket or Safe. Use at your own risk.
+- Once paused, the wallet cannot be unpaused until the timelock has passed.
+- If a run stops partway, rerun it after accounting for the current state.
+- This project is unaudited and unofficial, and is not affiliated with Polymarket. Use at your own risk.
