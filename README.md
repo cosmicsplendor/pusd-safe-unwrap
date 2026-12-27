@@ -87,20 +87,22 @@ cast gas-price --rpc-url "$RPC"
 
 The above checks current polygon gas price
 
-## Planned usage
+## Usage
 
 ```shell
 source .env
 
-# Dry run: sends no transactions
-forge script script/WithdrawPUSD.s.sol --rpc-url "$RPC" --sender "$OWNER"
+# Forked simulation: reads live Polygon state and simulates both Safe calls
+# without broadcasting transactions
+forge script script/WithdrawPUSD.sol:WithdrawPUSD \
+  --fork-url "$RPC" --sender "$OWNER" -vvv
 
 # Broadcast
-forge script script/WithdrawPUSD.s.sol --rpc-url "$RPC" --sender "$OWNER" \
+forge script script/WithdrawPUSD.sol:WithdrawPUSD --rpc-url "$RPC" --sender "$OWNER" \
   --account owner --broadcast --slow
 ```
 
-The commands above describe the intended interface and may not work until `script/WithdrawPUSD.s.sol` and `.env.example` are implemented.
+The forked simulation requires no private key or broadcast. It proves only that the script succeeds against the current fork state; it does not prove an address, contract, or allowance outside this repository is safe.
 
 ## Contracts (Polygon, chain ID 137)
 
