@@ -67,6 +67,18 @@ cast call <ADDRESS> "getThreshold()(uint256)" --rpc-url "$RPC"
 - If those calls revert, the funded address is not a Safe. It could be another kind of Polymarket wallet, such as a proxy or deposit wallet, and this script will not work on it.
 - If your own EOA holds the pUSD, no Safe script is needed; use `approve` and `unwrap` directly.
 
+### Checking POL for gas
+
+The address that initiates and signs the transactions must hold enough native POL on Polygon to pay gas. If the Safe is owned by your EOA, check that EOA:
+
+```shell
+source .env
+
+cast balance "$OWNER" --rpc-url "$RPC"
+```
+
+If `OWNER` is not already set in `.env`, replace `"$OWNER"` with the EOA address that will submit the transactions. The address shown may be `0.0`; verify the balance is enough for both `execTransaction` calls and leave a small buffer.
+
 ## Planned usage
 
 ```shell
