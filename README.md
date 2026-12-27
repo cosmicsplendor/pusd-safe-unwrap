@@ -2,8 +2,6 @@
 
 A Foundry project for moving the whole pUSD balance of a 1-of-1 Safe on Polygon to a chosen address as USDC.e.
 
-> **Status:** Work in progress. The Safe withdrawal script is not implemented yet.
-
 ## What it will do
 
 1. `approve`: let Polymarket's CollateralOfframp spend the Safe's pUSD.
@@ -21,7 +19,7 @@ Both transactions will go through `execTransaction` using the Safe owner. The sc
 ## Setup
 
 ```shell
-git clone --recurse-submodules <this-repo-url>
+git clone --recurse-submodules https://github.com/cosmicsplendor/pusd-safe-unwrap
 cd pusd-safe-unwrap
 ```
 
