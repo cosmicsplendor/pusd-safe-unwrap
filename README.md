@@ -79,6 +79,14 @@ cast balance "$OWNER" --rpc-url "$RPC"
 
 If `OWNER` is not already set in `.env`, replace `"$OWNER"` with the EOA address that will submit the transactions. The address shown may be `0.0`; verify the balance is enough for both `execTransaction` calls and leave a small buffer.
 
+```shell
+source .env
+
+cast gas-price --rpc-url "$RPC"
+```
+
+The above checks current polygon gas price
+
 ## Planned usage
 
 ```shell
