@@ -37,6 +37,36 @@ You can import the owner key into Foundry's encrypted keystore:
 cast wallet import owner --interactive
 ```
 
+### Finding the Safe that holds the pUSD
+
+The address Polymarket shows may not be the contract that currently holds the pUSD. Set the candidate contract in `.env` as `SAFE` after identifying the funded address:
+
+```shell
+# The Safe contract that currently holds the pUSD
+# (it may differ from the address Polymarket shows)
+SAFE=0x0000000000000000000000000000000000000000
+```
+
+Test each candidate address by checking the pUSD `balanceOf`:
+
+```shell
+source .env
+
+cast call 0xC011a7E12a19f7B1f670d46F03B03f3342E82DFB \
+  "balanceOf(address)(uint256)" <ADDRESS> --rpc-url "$RPC"
+```
+
+For the address with a nonzero balance, verify that it is a 1-of-1 Safe owned by you:
+
+```shell
+cast call <ADDRESS> "getOwners()(address[])" --rpc-url "$RPC"
+cast call <ADDRESS> "getThreshold()(uint256)" --rpc-url "$RPC"
+```
+
+- If your EOA is listed and the threshold is `1`, set `SAFE` to that address and continue.
+- If those calls revert, the funded address is not a Safe. It could be another kind of Polymarket wallet, such as a proxy or deposit wallet, and this script will not work on it.
+- If your own EOA holds the pUSD, no Safe script is needed; use `approve` and `unwrap` directly.
+
 ## Planned usage
 
 ```shell
