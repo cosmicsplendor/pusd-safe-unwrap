@@ -101,8 +101,12 @@ source .env
 
 forge script script/WithdrawPUSD.sol:WithdrawPUSD \
   --rpc-url "$RPC" --sender "$OWNER" \
-  --account owner --broadcast --slow
+  --account owner --broadcast --slow \
+  --gas-limit 2000000 \
+  --gas-estimate-multiplier 300
 ```
+
+`--gas-limit 2000000` provides enough gas to deploy and execute the Foundry script contract. `--gas-estimate-multiplier 300` sets each broadcast transaction's gas limit to 300% of Foundry's estimate, which prevents the wallet withdrawal from running out of gas.
 
 Wait for the wallet factory's timelock, then run the same broadcast command again. The second run withdraws pUSD to the owner, unpauses the wallet, approves the offramp, and unwraps pUSD to `DEST`.
 
